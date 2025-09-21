@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stock Price Predictor</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 5px;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+        }
+
+        .input-section {
+            border: 1px solid #ddd;
+            padding: 15px;
+            margin-bottom: 20px;
+            border-radius: 3px;
+        }
+
+        .form-group {
+            margin-bottom: 15px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+
+        select,
+        input,
+        button {
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 3px;
+            font-size: 14px;
+        }
+
+        select,
+        input {
+            width: 200px;
+        }
+
+        button {
+            background-color: #007bff;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background-color: #0056b3;
+        }
+
+        button:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+
+        .loading {
+            display: none;
+            color: #666;
+            font-style: italic;
+        }
+
+        .results {
+            border: 1px solid #ddd;
+            padding: 15px;
+            margin-top: 20px;
+            border-radius: 3px;
+            display: none;
+        }
+
+        .error {
+            color: red;
+            padding: 10px;
+            background-color: #ffe6e6;
+            border: 1px solid #ff9999;
+            border-radius: 3px;
+            margin-top: 10px;
+            display: none;
+        }
+
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 10px;
+            margin: 15px 0;
+        }
+
+        .metric {
+            padding: 10px;
+            background-color: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 3px;
+            text-align: center;
+        }
+
+        .metric-value {
+            font-size: 18px;
+            font-weight: bold;
+            color: #007bff;
+        }
+
+        .metric-label {
+            font-size: 12px;
+            color: #666;
+        }
+
+        .chart-container {
+            margin-top: 20px;
+            height: 400px;
+        }
+
+        .predictions-table {
+            margin-top: 20px;
+            border-collapse: collapse;
+            width: 100%;
+        }
+
+        .predictions-table th,
+        .predictions-table td {
+            border: 1px solid #ddd;
+            padding: 8px;
+            text-align: left;
+        }
+
+        .predictions-table th {
+            background-color: #f2f2f2;
+        }
+
+        .instructions {
+            background-color: #e9ecef;
+            padding: 15px;
+            margin-bottom: 20px;
+            border-radius: 3px;
+            border-left: 4px solid #007bff;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1>Stock Price Predictor Using LSTM</h1>
+
+        <div class="instructions">
+            <h3>Instructions:</h3>
+            <p>1. Select a stock symbol from the dropdown</p>
+            <p>2. Enter the number of days you want to predict (1-365)</p>
+            <p>3. Click "Predict Stock Price" button</p>
+            <p>4. Wait for the model to process (may take 1-2 minutes)</p>
+            <p>5. View results in chart and table below</p>
+        </div>
+
+        <div class="input-section">
+            <h3>Prediction Settings</h3>
+
+            <div class="form-group">
+                <label for="stockSymbol">Select Stock Symbol:</label>
+                <select id="stockSymbol">
+                    <option value="GOOGL">Google (GOOGL)</option>
+                    <option value="AAPL">Apple (AAPL)</option>
+                    <option value="MSFT">Microsoft (MSFT)</option>
+                    <option value="AMZN">Amazon (AMZN)</option>
+                    <option value="TSLA">Tesla (TSLA)</option>
+                    <option value="META">Meta (META)</option>
+                    <option value="NVDA">NVIDIA (NVDA)</option>
+                    <option value="NFLX">Netflix (NFLX)</option>
+                    <option value="ADBE">Adobe (ADBE)</option>
+                    <option value="CRM">Salesforce (CRM)</option>
+                    <option value="ORCL">Oracle (ORCL)</option>
+                    <option value="IBM">IBM (IBM)</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="predictionDays">Number of Days to Predict:</label>
+                <input type="number" id="predictionDays" min="1" max="365" value="30" placeholder="Enter days (1-365)">
+                <small style="color: #666; display: block; margin-top: 5px;">
+                    Common values: 7 (1 week), 30 (1 month), 60 (2 months), 90 (3 months)
+                </small>
+            </div>
+            <div class="form-group">
+                <label for="lookBack">Lookback Days (window size):</label>
+                <input type="number" id="lookBack" min="10" max="180" value="60" placeholder="Lookback days (e.g. 60)">
+                <small style="color: #666; display: block; margin-top: 5px;">
+                    Typical: 30-120. Higher = more history, slower training.
+                </small>
+            </div>
+            <div class="form-group">
+                <label for="epochOptions">Epoch Options (comma separated):</label>
+                <input type="text" id="epochOptions" value="20,30,40,50" placeholder="e.g. 20,30,40,50">
+                <small style="color: #666; display: block; margin-top: 5px;">
+                    Try several values, best will be chosen automatically.
+                </small>
+            </div>
+
+            <button id="predictBtn" onclick="predictStock()">Predict Stock Price</button>
+
+            <div class="loading" id="loading">
+                🔄 Processing prediction... This may take 1-2 minutes. Please wait.
+            </div>
+        </div>
+
+        <div class="error" id="error"></div>
+
+        <div class="results" id="results">
+            <h3>Prediction Results</h3>
+
+            <div id="stockInfo">
+                <h4 id="stockTitle"></h4>
+                <p><strong>Current Price:</strong> $<span id="currentPrice"></span></p>
+                <p><strong>Prediction Period:</strong> <span id="predictionPeriod"></span> days</p>
+            </div>
+
+            <div class="metrics" id="metrics">
+                <div class="metric">
+                    <div class="metric-value" id="rmse">-</div>
+                    <div class="metric-label">RMSE</div>
+                </div>
+                <div class="metric">
+                    <div class="metric-value" id="mae">-</div>
+                    <div class="metric-label">MAE</div>
+                </div>
+                <div class="metric">
+                    <div class="metric-value" id="mape">-</div>
+                    <div class="metric-label">MAPE (%)</div>
+                </div>
+            </div>
+
+            <div class="chart-container">
+                <canvas id="priceChart"></canvas>
+            </div>
+
+            <h4>Prediction Table (First 14 Days)</h4>
+            <table class="predictions-table" id="predictionsTable">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Predicted Price ($)</th>
+                        <th>Change from Current</th>
+                    </tr>
+                </thead>
+                <tbody id="predictionsBody">
+                </tbody>
+            </table>
+
+            <div id="epochComparison" style="margin-top:20px;"></div>
+
+            <button onclick="downloadResults()" style="margin-top: 15px;">Download Full Results (CSV)</button>
+        </div>
+    </div>
+
+    <script>
+        let chartInstance = null;
+        let predictionData = null;
+
+        async function predictStock() {
+            const symbol = document.getElementById('stockSymbol').value;
+            const days = parseInt(document.getElementById('predictionDays').value);
+            const lookBack = parseInt(document.getElementById('lookBack').value);
+            const epochOptionsRaw = document.getElementById('epochOptions').value;
+            let epochOptions = epochOptionsRaw.split(',').map(e => parseInt(e.trim())).filter(e => !isNaN(e) && e > 0);
+
+            if (!days || days < 1 || days > 365) {
+                showError('Please enter a valid number of days (1-365)');
+                return;
+            }
+            if (!lookBack || lookBack < 10 || lookBack > 180) {
+                showError('Please enter a valid lookback days (10-180)');
+                return;
+            }
+            if (!epochOptions.length) {
+                showError('Please enter at least one valid epoch value');
+                return;
+            }
+
+            showLoading(true);
+            hideError();
+            hideResults();
+
+            try {
+                const response = await fetch('/predict', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        symbol: symbol,
+                        days: days,
+                        look_back: lookBack,
+                        epoch_options: epochOptions
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+
+                const results = await response.json();
+
+                if (results.status === 'failed') {
+                    throw new Error(results.error);
+                }
+
+                predictionData = results;
+                displayResults(results);
+                showResults();
+
+            } catch (error) {
+                showError('Prediction failed: ' + error.message);
+                console.error('Error:', error);
+            } finally {
+                showLoading(false);
+            }
+        }
+
+        function displayResults(data) {
+            // Update stock info
+            document.getElementById('stockTitle').textContent = `${data.symbol} Stock Price Prediction`;
+            document.getElementById('currentPrice').textContent = data.current_price.toFixed(2);
+            document.getElementById('predictionPeriod').textContent = data.prediction_days;
+
+            // Update metrics
+            document.getElementById('rmse').textContent = data.metrics.rmse;
+            document.getElementById('mae').textContent = data.metrics.mae;
+            document.getElementById('mape').textContent = data.metrics.mape + '%';
+
+            // Create chart
+            createChart(data);
+
+            // Create table
+            createTable(data);
+
+            // Show epoch comparison
+            showEpochComparison(data);
+        }
+
+        function createChart(data) {
+            const ctx = document.getElementById('priceChart').getContext('2d');
+
+            // Destroy existing chart
+            if (chartInstance) {
+                chartInstance.destroy();
+            }
+
+            const labels = data.predictions.dates;
+            const prices = data.predictions.prices;
+
+            chartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Predicted Price ($)',
+                        data: prices,
+                        borderColor: '#007bff',
+                        backgroundColor: 'rgba(0, 123, 255, 0.1)',
+                        borderWidth: 2,
+                        fill: true,
+                        tension: 0.4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: false,
+                            title: {
+                                display: true,
+                                text: 'Price ($)'
+                            }
+                        },
+                        x: {
+                            title: {
+                                display: true,
+                                text: 'Date'
+                            }
+                        }
+                    },
+                    plugins: {
+                        title: {
+                            display: true,
+                            text: `${data.symbol} Stock Price Prediction - Next ${data.prediction_days} Days`
+                        }
+                    }
+                }
+            });
+        }
+
+        function createTable(data) {
+            const tbody = document.getElementById('predictionsBody');
+            tbody.innerHTML = '';
+
+            // Show first 14 days or all if less than 14
+            const displayDays = Math.min(14, data.predictions.dates.length);
+
+            for (let i = 0; i < displayDays; i++) {
+                const row = tbody.insertRow();
+                const date = row.insertCell(0);
+                const price = row.insertCell(1);
+                const change = row.insertCell(2);
+
+                date.textContent = data.predictions.dates[i];
+                price.textContent = '$' + data.predictions.prices[i].toFixed(2);
+
+                const changeValue = data.predictions.prices[i] - data.current_price;
+                const changePercent = (changeValue / data.current_price * 100).toFixed(2);
+                change.textContent = `$${changeValue.toFixed(2)} (${changePercent}%)`;
+                change.style.color = changeValue >= 0 ? 'green' : 'red';
+            }
+        }
+
+        function showEpochComparison(data) {
+            const div = document.getElementById('epochComparison');
+            if (!data.epoch_comparison || !data.epoch_comparison.length) {
+                div.innerHTML = '';
+                return;
+            }
+            let html = `<h4>Epoch Comparison</h4>
+                <table style="border-collapse:collapse;width:auto;">
+                    <thead>
+                        <tr>
+                            <th style="border:1px solid #ccc;padding:4px;">Epochs</th>
+                            <th style="border:1px solid #ccc;padding:4px;">RMSE</th>
+                            <th style="border:1px solid #ccc;padding:4px;">MAE</th>
+                            <th style="border:1px solid #ccc;padding:4px;">MAPE (%)</th>
+                        </tr>
+                    </thead>
+                    <tbody>`;
+            data.epoch_comparison.forEach(row => {
+                html += `<tr${row.epochs === data.best_epoch ? ' style="background:#e0f7fa;font-weight:bold;"' : ''}>
+                    <td style="border:1px solid #ccc;padding:4px;">${row.epochs}</td>
+                    <td style="border:1px solid #ccc;padding:4px;">${row.rmse}</td>
+                    <td style="border:1px solid #ccc;padding:4px;">${row.mae}</td>
+                    <td style="border:1px solid #ccc;padding:4px;">${row.mape}</td>
+                </tr>`;
+            });
+            html += `</tbody></table>
+                <div style="margin-top:8px;">
+                    <b>Best Epoch:</b> ${data.best_epoch} &nbsp; | &nbsp; <b>Lookback Days:</b> ${data.look_back}
+                </div>`;
+            div.innerHTML = html;
+        }
+
+        function downloadResults() {
+            if (!predictionData) return;
+
+            let csv = 'Date,Predicted Price,Change from Current,Change Percent\n';
+
+            for (let i = 0; i < predictionData.predictions.dates.length; i++) {
+                const date = predictionData.predictions.dates[i];
+                const price = predictionData.predictions.prices[i].toFixed(2);
+                const change = (predictionData.predictions.prices[i] - predictionData.current_price).toFixed(2);
+                const changePercent = (change / predictionData.current_price * 100).toFixed(2);
+
+                csv += `${date},${price},${change},${changePercent}%\n`;
+            }
+
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${predictionData.symbol}_prediction_${predictionData.prediction_days}days.csv`;
+            a.click();
+            window.URL.revokeObjectURL(url);
+        }
+
+        function showLoading(show) {
+            document.getElementById('loading').style.display = show ? 'block' : 'none';
+            document.getElementById('predictBtn').disabled = show;
+        }
+
+        function showError(message) {
+            const errorDiv = document.getElementById('error');
+            errorDiv.textContent = message;
+            errorDiv.style.display = 'block';
+        }
+
+        function hideError() {
+            document.getElementById('error').style.display = 'none';
+        }
+
+        function showResults() {
+            document.getElementById('results').style.display = 'block';
+        }
+
+        function hideResults() {
+            document.getElementById('results').style.display = 'none';
+        }
+
+        // Input validation
+        document.getElementById('predictionDays').addEventListener('input', function () {
+            const value = parseInt(this.value);
+            if (value > 365) {
+                this.value = 365;
+            } else if (value < 1) {
+                this.value = 1;
+            }
+        });
+    </script>
+</body>
+
+</html>
